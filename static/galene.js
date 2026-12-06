@@ -184,6 +184,9 @@ function reflectSettings() {
         store = true;
     }
 
+    getInputElement('participantsoundsbox').checked =
+        settings.participantSounds !== false;
+
     if(settings.hasOwnProperty('preprocessing')) {
         getInputElement('preprocessingbox').checked = settings.preprocessing;
     } else {
@@ -748,6 +751,62 @@ getInputElement('displayallbox').onchange = function(e) {
     }
 };
 
+
+/** @type {AudioContext} */
+let participantAudio = null;
+
+// Start audio from a user gesture rather than from a WebSocket callback.
+async function prepareParticipantSounds() {
+    if(getSettings().participantSounds === false ||
+       typeof AudioContext === 'undefined')
+        return;
+    try {
+        if(!participantAudio)
+            participantAudio = new AudioContext();
+        if(participantAudio.state !== 'running')
+            await participantAudio.resume();
+    } catch(e) {
+        console.debug('Participant sounds unavailable', e);
+    }
+}
+
+getInputElement('participantsoundsbox').onchange = function() {
+    if(!(this instanceof HTMLInputElement))
+        throw new Error('Unexpected type for this');
+    updateSettings({participantSounds: this.checked});
+    if(this.checked)
+        prepareParticipantSounds();
+};
+
+/** @param {boolean} joined */
+function playParticipantSound(joined) {
+    let audio = participantAudio;
+    if(!audio || audio.state !== 'running' ||
+       getSettings().participantSounds === false)
+        return;
+
+    // Short, rising notes for a join; falling notes for a leave.
+    let frequencies = joined ? [523.25, 659.25] : [659.25, 523.25];
+    let now = audio.currentTime;
+    for(let i = 0; i < frequencies.length; i++) {
+        let start = now + i * 0.08;
+        let end = start + 0.1;
+        let tone = audio.createOscillator();
+        let volume = audio.createGain();
+        tone.frequency.value = frequencies[i];
+        volume.gain.setValueAtTime(0, start);
+        volume.gain.linearRampToValueAtTime(0.08, start + 0.01);
+        volume.gain.linearRampToValueAtTime(0, end);
+        tone.connect(volume);
+        volume.connect(audio.destination);
+        tone.onended = () => {
+            tone.disconnect();
+            volume.disconnect();
+        };
+        tone.start(start);
+        tone.stop(end);
+    }
+}
 
 /**
  * @this {Stream}
@@ -2260,10 +2319,16 @@ function delUser(id) {
 }
 
 /**
+ * @this {ServerConnection}
  * @param {string} id
  * @param {string} kind
+ * @param {boolean} [live]
  */
-function gotUser(id, kind) {
+function gotUser(id, kind, live) {
+    if(live && this === serverConnection && id !== this.id && this.group &&
+       this.socket?.readyState === WebSocket.OPEN)
+        playParticipantSound(kind === 'add');
+
     switch(kind) {
     case 'add':
         addUser(id, serverConnection.users[id]);
@@ -4034,6 +4099,7 @@ document.getElementById('loginform').onsubmit = async function(e) {
         presentRequested = null;
     getInputElement('presentoff').checked = true;
 
+    prepareParticipantSounds();
     // Connect to the server, gotConnected will join.
     serverConnect();
 };

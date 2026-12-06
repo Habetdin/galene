@@ -30,6 +30,7 @@
  * @property {string} [request]
  * @property {boolean} [activityDetection]
  * @property {boolean} [displayAll]
+ * @property {boolean} [participantSounds]
  * @property {Array.<number>} [resolution]
  * @property {boolean} [mirrorView]
  * @property {boolean} [blackboardMode]

@@ -187,9 +187,10 @@ function ServerConnection() {
     this.onpeerconnection = null;
     /**
      * onuser is called whenever a user in the group changes.  The users
-     * array has already been updated.
+     * array has already been updated.  live is true for a join after the
+     * initial roster sync or a server-reported departure of a known user.
      *
-     * @type{(this: ServerConnection, id: string, kind: string) => void}
+     * @type{(this: ServerConnection, id: string, kind: string, live?: boolean) => void}
      */
     this.onuser = null;
     /**
@@ -320,6 +321,15 @@ ServerConnection.prototype.connect = function(url) {
 
     sc.socket = new WebSocket(url);
 
+    let pingsSent = 0;
+    let pongsReceived = 0;
+    let rosterPing = 0;
+
+    function sendPing() {
+        sc.send({type: 'ping'});
+        return ++pingsSent;
+    }
+
     this.pingHandler = setInterval(() => {
         if(!sc.lastServerMessage) {
             sc.error(new Error('Timeout'));
@@ -331,7 +341,7 @@ ServerConnection.prototype.connect = function(url) {
             return;
         }
         if(sc.version && d >= 15000)
-            sc.send({type: 'ping'});
+            sendPing();
     }, 10000);
 
     this.socket.onerror = function(e) {
@@ -423,6 +433,7 @@ ServerConnection.prototype.connect = function(url) {
             break;
         case 'joined':
             if(m.kind === 'leave' || m.kind === 'fail') {
+                rosterPing = 0;
                 for(let id in sc.users) {
                     delete(sc.users[id]);
                     if(sc.onuser)
@@ -442,6 +453,11 @@ ServerConnection.prototype.connect = function(url) {
                 sc.username = m.username;
                 sc.permissions = m.permissions || [];
                 sc.rtcConfiguration = m.rtcConfiguration || null;
+                // Galene sends the initial roster in the same batch as the
+                // joined message, before it can process this ping.
+                if(m.kind === 'join' && sc.onuser &&
+                   sc.socket?.readyState === WebSocket.OPEN)
+                    rosterPing = sendPing();
             }
             if(sc.onjoined)
                 sc.onjoined.call(sc, m.kind, m.group,
@@ -449,10 +465,11 @@ ServerConnection.prototype.connect = function(url) {
                                  m.status, m.data,
                                  m.error || null, m.value || null);
             break;
-        case 'user':
+        case 'user': {
+            let known = m.id in sc.users;
             switch(m.kind) {
             case 'add':
-                if(m.id in sc.users)
+                if(known)
                     console.warn(`Duplicate user ${m.id} ${m.username}`);
                 sc.users[m.id] = {
                     username: m.username,
@@ -462,7 +479,7 @@ ServerConnection.prototype.connect = function(url) {
                 };
                 break;
             case 'change':
-                if(!(m.id in sc.users)) {
+                if(!known) {
                     console.warn(`Unknown user ${m.id} ${m.username}`);
                     sc.users[m.id] = {
                         username: m.username,
@@ -477,7 +494,7 @@ ServerConnection.prototype.connect = function(url) {
                 }
                 break;
             case 'delete':
-                if(!(m.id in sc.users))
+                if(!known)
                     console.warn(`Unknown user ${m.id} ${m.username}`);
                 for(let t in sc.transferredFiles) {
                     let f = sc.transferredFiles[t];
@@ -490,9 +507,14 @@ ServerConnection.prototype.connect = function(url) {
                 console.warn(`Unknown user action ${m.kind}`);
                 return;
             }
-            if(sc.onuser)
-                sc.onuser.call(sc, m.id, m.kind);
+            if(sc.onuser) {
+                let live = (m.kind === 'add' && !known &&
+                            rosterPing > 0 && pongsReceived >= rosterPing) ||
+                    (m.kind === 'delete' && known);
+                sc.onuser.call(sc, m.id, m.kind, live);
+            }
             break;
+        }
         case 'chat':
         case 'chathistory':
             if(sc.onchat)
@@ -517,7 +539,10 @@ ServerConnection.prototype.connect = function(url) {
             });
             break;
         case 'pong':
-            /* nothing */
+            // Replies are ordered, so an earlier keepalive pong cannot
+            // complete the roster sync.
+            if(pongsReceived < pingsSent)
+                pongsReceived++;
             break;
         default:
             console.warn('Unexpected server message', m.type);
