@@ -732,7 +732,6 @@ h1 {
     margin-right: 0.4em;
     font-size: 1.1em;
     text-align: left;
-    width: 5.8em;
 }
 
 #videoselect {
@@ -746,6 +745,11 @@ h1 {
 
 #sharebutton {
     white-space: nowrap;
+}
+
+#langselect {
+    text-align-last: center;
+    margin-right: 0.4em;
 }
 
 #filterselect {

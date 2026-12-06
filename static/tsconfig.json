@@ -19,6 +19,7 @@
         "settings.js",
         "filter.js",
         "camera-test.js",
+        "i18n.js",
         "galene.js",
         "management.js",
         "example/example.js"

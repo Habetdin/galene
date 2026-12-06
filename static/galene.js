@@ -608,7 +608,7 @@ document.getElementById('mutebutton').onclick = function(e) {
     e.preventDefault();
     let localMute = getSettings().localMute;
     if (localMute && !findUpMedia('camera')) {
-        displayMessage('Please use Enable to enable your camera or microphone.');
+        displayMessage(t('Please use Enable to enable your camera or microphone.'));
     } else {
         localMute = !localMute;
         setLocalMute(localMute, true);
@@ -2517,7 +2517,7 @@ async function gotJoined(kind, group, perms, status, data, error, message) {
             }
         } else {
             displayMessage(
-                "Press Enable to enable your camera or microphone"
+                t("Press Enable to enable your camera or microphone")
             );
         }
     }
