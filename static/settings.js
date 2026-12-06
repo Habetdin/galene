@@ -21,6 +21,44 @@
 'use strict';
 
 /**
+ * Restore and persist a login form input or radio group.
+ *
+ * @param {"username" | "present-at-start"} key
+ * @param {string} selector
+ */
+function bindLoginPreference(key, selector) {
+    let storageKey = `galene-${key}`;
+    let value = null;
+    try {
+        value = window.localStorage.getItem(storageKey);
+    } catch(e) {
+        console.warn("Couldn't retrieve login preference:", e);
+    }
+
+    for(let input of document.querySelectorAll(selector)) {
+        if(!(input instanceof HTMLInputElement))
+            continue;
+        let radio = input.type === 'radio';
+        if(radio) {
+            if(input.value === value)
+                input.checked = true;
+        } else if(!input.value && value !== null) {
+            input.value = value;
+        }
+
+        input.addEventListener('input', () => {
+            if(radio && !input.checked)
+                return;
+            try {
+                window.localStorage.setItem(storageKey, input.value);
+            } catch(e) {
+                console.warn("Couldn't store login preference:", e);
+            }
+        });
+    }
+}
+
+/**
  * @typedef {Object} settings - the type of stored settings
  * @property {boolean} [localMute]
  * @property {string} [video]

@@ -4097,7 +4097,6 @@ document.getElementById('loginform').onsubmit = async function(e) {
         presentRequested = 'mike';
     else
         presentRequested = null;
-    getInputElement('presentoff').checked = true;
 
     prepareParticipantSounds();
     // Connect to the server, gotConnected will join.
@@ -4271,6 +4270,9 @@ async function serverConnect() {
 }
 
 async function start() {
+    bindLoginPreference('username', '#username');
+    bindLoginPreference('present-at-start', 'input[name="presentradio"]');
+
     try {
         let r = await fetch(".status")
         if(!r.ok)
